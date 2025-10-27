@@ -4,7 +4,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Lista de Usuários Supabase</title>
-    <!-- Carrega Tailwind CSS para estilização e visual moderno -->
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
         /* Definindo cores personalizadas para o tema */
@@ -31,15 +30,11 @@
 
     <div class="max-w-4xl mx-auto">
         
-        <!-- Header -->
         <header class="text-center mb-8 sm:mb-12 pt-4">
-            <!-- Título na cor principal -->
             <h1 class="text-3xl sm:text-4xl font-extrabold text-primary">Lista de Usuários</h1>
-            <!-- Subtítulo na cor principal -->
             <p class="text-primary mt-2">Busque e visualize os usuários e suas pontuações de desempenho.</p>
         </header>
 
-        <!-- Search Field (Campo de Busca) -->
         <div class="mb-8">
             <input 
                 id="search-field"
@@ -51,21 +46,16 @@
             >
         </div>
 
-        <!-- User List Container (Grid) -->
         <div id="user-list-container">
-            <!-- Mensagem de carregamento inicial -->
             <div id="loading-message" class="text-center py-10">
                 <p class="text-lg text-gray-600">Carregando lista de usuários do banco de dados...</p>
             </div>
 
-            <!-- Aqui serão injetados os cards de usuários -->
             <div id="user-list" class="grid grid-cols-1 gap-6">
-                <!-- Conteúdo dinâmico será injetado aqui pelo JavaScript -->
-            </div>
+                </div>
         </div>
     </div>
 
-    <!-- Script JavaScript (Sua lógica principal) -->
     <script type="module">
         import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm'; 
 
@@ -115,7 +105,7 @@
 
 
         /**
-         * Busca a lista de usuários da tabela 'users' no Supabase, filtrando apenas por 'Student'.
+         * Busca a lista de usuários da tabela 'users' no Supabase. O filtro de tipo de usuário foi removido.
          */
         async function fetchUsers() {
             // Os elementos 'user-list' e 'loading-message' DEVEM existir no HTML acima para estas linhas funcionarem.
@@ -126,11 +116,10 @@
             }
 
             try {
-                // Filtro para buscar apenas 'Student'
+                // Filtro REMOVIDO: Agora busca TODAS as linhas da tabela 'users'
                 const { data, error } = await supabase
                     .from('users', { schema: 'public' }) 
-                    .select('id, nome, tipousuario, idbooks, foto, score')
-                    .eq('tipousuario', 'Student'); 
+                    .select('id, nome, tipousuario, idbooks, foto, score'); 
 
                 console.log('--- Resposta Bruta do Supabase ---');
                 console.log('Erro:', error);
@@ -240,7 +229,6 @@
                 const userTypeBadgeClass = 'text-xs font-semibold px-2 py-1 rounded-full text-primary-dark bg-primary-light';
 
                 return `
-                    <!-- Border radius ajustado para 40px -->
                     <div class="bg-white p-6 rounded-[40px] shadow-lg hover:shadow-xl transition duration-300 transform hover:-translate-y-0.5 border border-gray-100 relative overflow-hidden">
                         <div class="flex items-center space-x-4">
                             <img class="h-16 w-16 rounded-full object-cover ring-2 ring-primary ring-offset-2"
