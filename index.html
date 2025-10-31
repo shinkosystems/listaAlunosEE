@@ -24,6 +24,14 @@
             font-family: 'Inter', sans-serif;
             background-color: #ececec; /* Cor de Background ajustada */
         }
+        /* Estilo para o box de data/hora no canto superior direito */
+        .last-activity-box {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            text-align: right;
+            line-height: 1.2;
+        }
     </style>
 </head>
 <body class="p-4 sm:p-8">
@@ -61,112 +69,161 @@
 
         // ===============================================================================
         // SIMULAÇÃO DA INJEÇÃO DE VARIÁVEIS DE AMBIENTE (ENV)
-        // Para que o app funcione no ambiente isolado do Canvas, precisamos simular que
-        // o processo de build leu o .env e injetou essas variáveis no escopo global (window).
-        // Isso é o único modo de fazer o cliente Supabase inicializar corretamente sem
-        // ter que fazer um "hardcode" simples (o código abaixo irá consumir estas 
-        // variáveis como se tivessem sido injetadas externamente).
+        // Substitua APENAS estes valores pelas suas chaves reais do Supabase.
         // ===============================================================================
         
-        // As chaves que você forneceu do seu arquivo .env
         const VITE_SUPABASE_URL = "https://qazjyzqptdcnuezllbpr.supabase.co";
         const VITE_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFhemp5enFwdGRjbnVlemxsYnByIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NDg1NDY4NTQsImV4cCI6MjA2NDEyMjg1NH0.H6v1HUH-LkHDH-WaaLQyN8GMeNLk0V27VJzHuXHin9M";
 
-        // Injetando no escopo global (window) antes da leitura
         window.SUPABASE_URL = VITE_SUPABASE_URL;
         window.SUPABASE_ANON_KEY = VITE_SUPABASE_ANON_KEY;
         
         // ===============================================================================
         // VARIÁVEIS DE AMBIENTE (LEITURA SEGURA)
-        // O código continua lendo APENAS do escopo global, mantendo a estrutura segura.
         // ===============================================================================
 
-        // Busca a URL e a Anon Key. Não há fallback com chaves literais.
         const SUPABASE_URL = window.SUPABASE_URL || ""; 
         const SUPABASE_ANON_KEY = window.SUPABASE_ANON_KEY || "";
         
         
-        // Verifica se as chaves foram carregadas
         if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
-            console.error("ERRO CRÍTICO: As credenciais do Supabase (URL ou Anon Key) estão faltando. O aplicativo não pode se conectar.");
-            // Define a mensagem de erro no DOM
+            console.error("ERRO CRÍTICO: As credenciais do Supabase estão faltando.");
             document.getElementById('loading-message').innerHTML = `
                 <p class="text-xl text-red-700 font-bold">ERRO: Credenciais Supabase não encontradas.</p>
-                <p class="text-md text-red-500">Por favor, defina as variáveis de ambiente 'window.SUPABASE_URL' e 'window.SUPABASE_ANON_KEY' (simulando a leitura do .env) para que o app funcione.</p>
+                <p class="text-md text-red-500">Por favor, defina as variáveis de ambiente.</p>
             `;
-            // Interrompe a execução
             throw new Error("Credenciais Supabase ausentes.");
         }
 
         let allUsers = [];
 
-        // Inicialização do cliente Supabase usando as constantes
         const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 
         /**
-         * Busca a lista de usuários da tabela 'users' no Supabase. O filtro de tipo de usuário foi removido.
+         * FUNÇÃO AUXILIAR: Formata a data/hora no formato dd/MM/aaaa (data) e hh:mm (hora).
          */
-        async function fetchUsers() {
-            // Os elementos 'user-list' e 'loading-message' DEVEM existir no HTML acima para estas linhas funcionarem.
-            const userListContainer = document.getElementById('user-list');
-            const loadingMsg = document.getElementById('loading-message');
-            if (loadingMsg) {
-                loadingMsg.innerHTML = '<p class="text-lg text-gray-600">Buscando dados...</p>';
+        function formatLastActivity(isoDateString) {
+            if (!isoDateString) {
+                return { date: 'N/A', time: 'N/A' };
             }
 
-            try {
-                // Filtro REMOVIDO: Agora busca TODAS as linhas da tabela 'users'
-                const { data, error } = await supabase
-                    .from('users', { schema: 'public' }) 
-                    .select('id, nome, tipousuario, idbooks, foto, score'); 
+            const date = new Date(isoDateString);
 
-                console.log('--- Resposta Bruta do Supabase ---');
-                console.log('Erro:', error);
-                console.log('Dados:', data);
-                console.log('--- Fim da Resposta ---');
+            // Formato dd/MM/aaaa (pt-BR)
+            const formattedDate = date.toLocaleDateString('pt-BR', {
+                day: '2-digit',
+                month: '2-digit',
+                year: 'numeric',
+            });
+            
+            // Formato hh:mm (24h)
+            const formattedTime = date.toLocaleTimeString('pt-BR', {
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12: false, // Garante o formato 24h
+            });
 
+            return { date: formattedDate, time: formattedTime };
+        }
 
-                if (error) {
-                    console.error('Erro ao buscar usuários do Supabase:', error);
-                    let specificErrorMsg = `Erro do Supabase: ${error.message}.`;
-                    
-                    // Adiciona uma mensagem de erro mais específica para o 403 relatado
-                    if (error.message && error.message.includes('Invalid API key')) {
-                        specificErrorMsg = `<span class="font-bold text-red-800">ERRO 403: CHAVE INVÁLIDA.</span> Por favor, verifique a sua Anon Key (Chave Anônima).`;
-                    }
+        /**
+         * BUSCA 1: Busca a lista de usuários (auth.users)
+         */
+        async function fetchUsersList() {
+             const { data, error } = await supabase
+                .from('users') 
+                .select(`
+                    id, 
+                    uuid, 
+                    nome, 
+                    tipousuario, 
+                    idbooks, 
+                    foto, 
+                    score
+                `);
+            
+            if (error) {
+                console.error('Erro na Busca de Usuários:', error);
+                throw new Error(error.message);
+            }
+            return data;
+        }
 
-                    const errorMessage = `
-                        <div class="col-span-full text-center py-10 bg-red-100 rounded-xl shadow-md border border-red-300 text-red-700">
-                            <p class="text-xl font-semibold">Falha ao carregar dados.</p>
-                            <p class="text-sm mt-2">${specificErrorMsg}</p>
-                            <p class="text-xs mt-1">Verifique as políticas de RLS e se a URL é a correta.</p>
-                        </div>
-                    `;
-                    userListContainer.innerHTML = errorMessage;
-                    return [];
+        /**
+         * BUSCA 2: Busca todos os registros de questionario e PROCESSA no cliente
+         */
+        async function fetchLastActivityMap() {
+             // Buscamos apenas as colunas necessárias e ordenamos pela mais recente
+             const { data: allActivities, error } = await supabase
+                .from('questionario') 
+                .select('idaluno, created_at') // Seleciona apenas a FK e a data
+                .order('created_at', { ascending: false }); // Ordena do mais novo para o mais velho
+            
+            if (error) {
+                console.error('Erro na Busca de Questionários:', error);
+                throw new Error(error.message);
+            }
+
+            // Mapeia para pegar apenas a *primeira* (mais recente) atividade de cada aluno (idaluno = uuid)
+            const lastActivityMap = new Map();
+            
+            for (const activity of allActivities) {
+                const alunoId = activity.idaluno;
+                // Como já está ordenado do mais novo para o mais velho, 
+                // a primeira vez que encontramos um aluno é a atividade mais recente.
+                if (!lastActivityMap.has(alunoId)) {
+                    lastActivityMap.set(alunoId, activity.created_at);
                 }
+            }
+            return lastActivityMap;
+        }
 
-                const processedData = data.map(user => ({
-                    ...user,
-                    name: user.nome || 'Usuário Desconhecido', 
-                    userType: user.tipousuario || 'N/A', 
-                    score: user.score || 0, 
-                    bookId: user.idbooks || 'N/D', 
-                    photoUrl: user.foto || `https://placehold.co/128x128/cccccc/000000?text=${(user.name || '?').charAt(0)}` 
-                }));
+
+        /**
+         * Combina as duas buscas e trata os dados para renderização.
+         */
+        async function fetchUsers() {
+            const userListContainer = document.getElementById('user-list');
+            const loadingMsg = document.getElementById('loading-message');
+            
+            try {
+                // 1. Pede a lista de usuários
+                loadingMsg.innerHTML = '<p class="text-lg text-gray-600">Buscando lista de usuários...</p>';
+                const users = await fetchUsersList();
+                
+                // 2. Pede a lista de questionários e processa o último registro de cada aluno
+                loadingMsg.innerHTML = '<p class="text-lg text-gray-600">Buscando e processando última atividade...</p>';
+                const lastActivityMap = await fetchLastActivityMap();
+
+                // 3. Combina as duas listas
+                const processedData = users.map(user => {
+                    
+                    const lastActivityData = lastActivityMap.get(user.uuid) || null;
+                        
+                    return {
+                        ...user,
+                        name: user.nome || 'Usuário Desconhecido', 
+                        userType: user.tipousuario || 'N/A', 
+                        score: user.score || 0, 
+                        bookId: user.idbooks || 'N/D', 
+                        photoUrl: user.foto || `https://placehold.co/128x128/cccccc/000000?text=${(user.nome || '?').charAt(0)}`,
+                        lastActivityDate: lastActivityData // Data do último questionário
+                    }
+                });
 
                 return processedData;
 
             } catch (e) {
-                console.error('Erro de conexão ou inicialização:', e);
-                userListContainer.innerHTML = `
+                console.error('Erro na Busca de Dados (2 Chamadas):', e);
+                const errorMessage = `
                     <div class="col-span-full text-center py-10 bg-red-100 rounded-xl shadow-md border border-red-300 text-red-700">
-                        <p class="text-xl font-semibold">Erro de inicialização.</p>
+                        <p class="text-xl font-semibold">Falha na busca de dados.</p>
                         <p class="text-sm mt-2">Detalhes: ${e.message}</p>
-                        <p class="text-xs mt-1">O Supabase rejeitou a URL/Chave ou a tabela 'users' não existe.</p>
+                        <p class="text-xs mt-1">Verifique as políticas de RLS e as chaves de API.</p>
                     </div>
                 `;
+                userListContainer.innerHTML = errorMessage;
                 return [];
             }
         }
@@ -198,29 +255,17 @@
             const userListContainer = document.getElementById('user-list');
             userListContainer.innerHTML = '';
             
-            // Ordenação Alfabética
             filteredUsers.sort((a, b) => a.name.localeCompare(b.name));
 
-            if (filteredUsers.length === 0 && searchQuery) {
-                 userListContainer.innerHTML = `
-                    <div class="col-span-full text-center py-10 bg-white rounded-[40px] shadow-md border border-gray-100">
-                        <p class="text-xl text-red-500 font-semibold">Nenhum usuário encontrado para "${searchQuery}".</p>
-                    </div>
-                `;
-                return;
+            if (filteredUsers.length === 0 && (searchQuery || !searchQuery)) {
+                 const emptyMessage = searchQuery ? 
+                     `<div class="col-span-full text-center py-10 bg-white rounded-[40px] shadow-md border border-gray-100"><p class="text-xl text-red-500 font-semibold">Nenhum usuário encontrado para "${searchQuery}".</p></div>` :
+                     `<div class="col-span-full text-center py-10 bg-yellow-50 rounded-[40px] shadow-md border border-yellow-200 text-yellow-700"><p class="text-xl font-semibold">Nenhum dado encontrado.</p><p class="text-sm mt-2">Verifique o Console do Navegador para mais detalhes sobre o erro.</p></div>`;
+                 
+                 if (document.querySelector('.text-red-700')) return; 
+                 userListContainer.innerHTML = emptyMessage;
+                 return;
             }
-
-            if (filteredUsers.length === 0 && !searchQuery) {
-                userListContainer.innerHTML = `
-                    <div class="col-span-full text-center py-10 bg-yellow-50 rounded-[40px] shadow-md border border-yellow-200 text-yellow-700">
-                        <p class="text-xl font-semibold">Nenhum dado encontrado.</p>
-                        <p class="text-sm mt-2">A conexão funcionou, mas a consulta retornou 0 resultados.</p>
-                        <p class="text-xs mt-1">Verifique se sua tabela 'users' no Supabase está realmente populada.</p>
-                    </div>
-                `;
-                return;
-            }
-
 
             const userHtml = filteredUsers.map((user) => {
                 const bookText = mapBookIdToText(user.bookId); 
@@ -228,8 +273,25 @@
                 const bookBadgeClass = 'text-xs font-semibold px-2 py-1 rounded-full text-white bg-secondary';
                 const userTypeBadgeClass = 'text-xs font-semibold px-2 py-1 rounded-full text-primary-dark bg-primary-light';
 
+                // Formata a data e hora
+                const activity = formatLastActivity(user.lastActivityDate);
+                
+                // Conteúdo do box de data/hora (Simulando o quadrado laranja)
+                const lastActivityBox = `
+                    <div class="last-activity-box bg-Grey-400 p-3 rounded-lg ">
+                        <p class="text-xs font-bold text-gray-800 uppercase mb-1">Última Resposta</p>
+                        <div class="flex flex-col items-end">
+                            <span class="text-base font-extrabold text-gray-900 leading-none">${activity.date}</span>
+                            <span class="text-sm font-semibold text-gray-700 leading-none mt-0.5">${activity.time}</span>
+                        </div>
+                    </div>
+                `;
+
                 return `
                     <div class="bg-white p-6 rounded-[40px] shadow-lg hover:shadow-xl transition duration-300 transform hover:-translate-y-0.5 border border-gray-100 relative overflow-hidden">
+                        
+                        ${lastActivityBox}
+
                         <div class="flex items-center space-x-4">
                             <img class="h-16 w-16 rounded-full object-cover ring-2 ring-primary ring-offset-2"
                                 src="${user.photoUrl}"
@@ -271,7 +333,6 @@
 
         /**
          * Função para filtrar usuários (exposta globalmente)
-         * É chamada pelo oninput do campo de busca.
          */
         window.filterUsers = function(query) {
             const usersToFilter = allUsers; 
@@ -280,7 +341,6 @@
             let filteredList = usersToFilter;
             
             if (normalizedQuery.length > 0) {
-                // Lógica de filtro: verifica se o nome do usuário inclui a query
                 filteredList = usersToFilter.filter(user => 
                     user.name && user.name.toLowerCase().includes(normalizedQuery)
                 );
@@ -293,12 +353,10 @@
          * Inicia o aplicativo.
          */
         async function init() {
-            // Este try/catch é necessário para capturar o erro lançado no topo
             try {
-                // A função fetchUsers só será chamada se as chaves forem encontradas
+                // Chama a função que faz as duas chamadas e processa
                 allUsers = await fetchUsers();
                 
-                // Habilita o campo de busca se os dados foram carregados com sucesso
                 const searchField = document.getElementById('search-field');
                 if (allUsers.length > 0) {
                     searchField.removeAttribute('disabled');
@@ -307,12 +365,10 @@
                 renderUserList(allUsers, '');
                 
             } catch (error) {
-                // Loga o erro, mas a mensagem já está no DOM
-                console.error("Inicialização interrompida devido à falta de credenciais seguras.", error.message);
+                console.error("Inicialização interrompida.", error.message);
             } finally {
                 const loadingMessage = document.getElementById('loading-message');
                 if (loadingMessage) {
-                    // Remove a mensagem de carregamento SOMENTE se o erro não a tiver substituído
                     if (!document.querySelector('.text-red-700')) {
                         loadingMessage.remove();
                     }
